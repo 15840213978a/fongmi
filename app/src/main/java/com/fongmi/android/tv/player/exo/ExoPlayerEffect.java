@@ -54,7 +54,6 @@ public final class ExoPlayerEffect implements PlayerEffect {
         return switch (player.getVideoEffectsSupport()) {
             case ExoPlayer.VIDEO_EFFECTS_SUPPORTED -> 0;
             case ExoPlayer.VIDEO_EFFECTS_UNSUPPORTED_DRM -> R.string.error_video_effect_drm;
-            case ExoPlayer.VIDEO_EFFECTS_UNSUPPORTED_RENDERER -> R.string.error_video_effect_decode;
             case ExoPlayer.VIDEO_EFFECTS_UNSUPPORTED_TUNNELING -> R.string.error_video_effect_tunnel;
             default -> R.string.error_video_effect_unsupported;
         };
@@ -86,6 +85,7 @@ public final class ExoPlayerEffect implements PlayerEffect {
     @Override
     public int getAudioEffectError() {
         return switch (player.getAudioProcessingSupport()) {
+            case ExoPlayer.AUDIO_PROCESSING_UNAVAILABLE -> 0;
             case ExoPlayer.AUDIO_PROCESSING_SUPPORTED -> audioEffectFailed ? R.string.error_audio_effect_apply : 0;
             case ExoPlayer.AUDIO_PROCESSING_UNSUPPORTED_PASSTHROUGH -> R.string.error_audio_effect_passthrough;
             default -> R.string.error_audio_effect_unsupported;

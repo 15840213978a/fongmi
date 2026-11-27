@@ -26,6 +26,7 @@ public final class MpvPlayerEffect implements PlayerEffect {
     public MpvPlayerEffect(MpvPlayer player) {
         this.videoEffectController = new MpvVideoEffectController();
         this.player = player;
+        player.setAudioFilterListener(this::onAudioFilterApplied);
     }
 
     @Override
@@ -73,6 +74,7 @@ public final class MpvPlayerEffect implements PlayerEffect {
     @Override
     public int getAudioEffectError() {
         return switch (player.getAudioEffectsSupport()) {
+            case MpvPlayer.AUDIO_EFFECTS_UNAVAILABLE -> 0;
             case MpvPlayer.AUDIO_EFFECTS_SUPPORTED -> audioEffectFailed ? R.string.error_audio_effect_apply : 0;
             case MpvPlayer.AUDIO_EFFECTS_UNSUPPORTED_PASSTHROUGH -> R.string.error_audio_effect_passthrough;
             default -> R.string.error_audio_effect_unsupported;
@@ -87,7 +89,7 @@ public final class MpvPlayerEffect implements PlayerEffect {
     }
 
     public void clearAudioEffect() {
-        audioEffectFailed = !player.setAudioFilter(MpvAudioFilter.EMPTY);
+        if (!player.setAudioFilter(MpvAudioFilter.EMPTY)) audioEffectFailed = true;
     }
 
     @Override
@@ -108,6 +110,10 @@ public final class MpvPlayerEffect implements PlayerEffect {
     private void applyAudioConfig(int channelCount) {
         if (channelCount == Format.NO_VALUE) return;
         AudioEffectParameters config = getAudioConfig(channelCount);
-        audioEffectFailed = !player.setAudioFilter(MpvAudioEffectFilter.create(config, channelCount));
+        if (!player.setAudioFilter(MpvAudioEffectFilter.create(config, channelCount))) audioEffectFailed = true;
+    }
+
+    private void onAudioFilterApplied(boolean success) {
+        audioEffectFailed = !success;
     }
 }

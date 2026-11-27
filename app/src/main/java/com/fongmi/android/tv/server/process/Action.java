@@ -9,7 +9,6 @@ import com.fongmi.android.tv.bean.Config;
 import com.fongmi.android.tv.bean.Device;
 import com.fongmi.android.tv.bean.History;
 import com.fongmi.android.tv.bean.Keep;
-import com.fongmi.android.tv.bean.Vod;
 import com.fongmi.android.tv.event.CastEvent;
 import com.fongmi.android.tv.event.RefreshEvent;
 import com.fongmi.android.tv.event.ServerEvent;
@@ -20,6 +19,7 @@ import com.fongmi.android.tv.server.impl.Process;
 import com.fongmi.android.tv.service.PlaybackService;
 import com.fongmi.android.tv.utils.FileUtil;
 import com.fongmi.android.tv.utils.Notify;
+import com.fongmi.android.tv.utils.SubtitleArchive;
 import com.github.catvod.net.OkHttp;
 import com.github.catvod.utils.Path;
 
@@ -44,6 +44,7 @@ public class Action implements Process {
         Map<String, String> params = session.getParms();
         String param = params.get("do");
         if ("sync".equals(param)) return onSync(params);
+        if ("refresh".equals(param)) return onRefresh(params);
         if (!TextUtils.isEmpty(param)) doJob(param, params);
         return Nano.ok();
     }
@@ -55,7 +56,6 @@ public class Action implements Process {
             case "cast" -> onCast(params);
             case "search" -> onSearch(params);
             case "setting" -> onSetting(params);
-            case "refresh" -> onRefresh(params);
             case "control" -> onControl(params);
             case "danmaku" -> onDanmaku(params);
         }
@@ -65,7 +65,7 @@ public class Action implements Process {
         String path = params.get("path");
         if (TextUtils.isEmpty(path)) return;
         if (path.endsWith(".apk")) FileUtil.openFile(Path.local(path));
-        else if (path.endsWith(".srt") || path.endsWith(".ssa") || path.endsWith(".ass")) RefreshEvent.subtitle(path);
+        else if (SubtitleArchive.isSubtitle(path)) RefreshEvent.subtitle(path);
         else ServerEvent.setting(path);
     }
 
@@ -88,20 +88,23 @@ public class Action implements Process {
         ServerEvent.setting(text, name);
     }
 
-    private void onRefresh(Map<String, String> params) {
+    private Response onRefresh(Map<String, String> params) {
         String type = params.get("type");
         String path = params.get("path");
-        String json = params.get("json");
-        if (TextUtils.isEmpty(type)) return;
+        if (TextUtils.isEmpty(type)) return Nano.ok();
         switch (type) {
+            case "home" -> {
+                RefreshEvent.homeContent(params.get("siteKey"));
+                return Nano.ok("home");
+            }
             case "live" -> RefreshEvent.live();
             case "detail" -> RefreshEvent.detail();
             case "player" -> RefreshEvent.player();
             case "category" -> RefreshEvent.category();
             case "danmaku" -> RefreshEvent.danmaku(path);
             case "subtitle" -> RefreshEvent.subtitle(path);
-            case "vod" -> RefreshEvent.vod(Vod.objectFrom(json));
         }
+        return Nano.ok();
     }
 
     private void onControl(Map<String, String> params) {

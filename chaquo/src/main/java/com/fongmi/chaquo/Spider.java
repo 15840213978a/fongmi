@@ -7,14 +7,15 @@ import androidx.annotation.Keep;
 import com.chaquo.python.PyObject;
 import com.github.catvod.net.Net;
 import com.github.catvod.utils.Local;
-import com.github.catvod.utils.Util;
 import com.google.gson.Gson;
 
 import org.json.JSONException;
 import org.json.JSONObject;
 
 import java.io.ByteArrayInputStream;
+import java.io.IOException;
 import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -31,6 +32,8 @@ public class Spider extends com.github.catvod.crawler.Spider {
     private final Net.Cookies cookies;
     private final UserAgent userAgent;
     private final Streams streams = new Streams();
+    private boolean closed;
+    private boolean destroyed;
 
     public Spider(PyObject app, PyObject obj, String api) {
         this(app, obj, api, null);
@@ -61,28 +64,36 @@ public class Spider extends com.github.catvod.crawler.Spider {
             app.callAttr("bindNet", obj, net, userAgent, local, streams, js);
             app.callAttr("init", obj, extend);
         } catch (RuntimeException | Error e) {
-            releaseSpider(e);
+            closeSpider(e);
+            try {
+                app.callAttr("release", obj);
+            } catch (RuntimeException | Error error) {
+                if (e != error) e.addSuppressed(error);
+            }
             throw e;
         }
     }
 
-    private void releaseSpider(Throwable failure) {
-        js.close();
+    private Throwable closeResources(Throwable failure) {
+        try {
+            js.close();
+        } catch (RuntimeException | Error error) {
+            if (failure == null) failure = error;
+            else if (error != failure) failure.addSuppressed(error);
+        }
         try {
             streams.close();
         } catch (RuntimeException | Error error) {
-            if (error != failure) failure.addSuppressed(error);
+            if (failure == null) failure = error;
+            else if (error != failure) failure.addSuppressed(error);
         }
         try {
-            net.close();
+            if (net != null) net.close();
         } catch (RuntimeException | Error error) {
-            if (error != failure) failure.addSuppressed(error);
+            if (failure == null) failure = error;
+            else if (error != failure) failure.addSuppressed(error);
         }
-        try {
-            app.callAttr("release", obj);
-        } catch (RuntimeException | Error error) {
-            if (error != failure) failure.addSuppressed(error);
-        }
+        return failure;
     }
 
     @Override
@@ -137,10 +148,16 @@ public class Spider extends com.github.catvod.crawler.Spider {
 
     @Override
     public Object[] proxy(Map<String, String> params) throws Exception {
-        List<PyObject> list = app.callAttr("localProxy", obj, GSON.toJson(params)).asList();
-        boolean base64 = list.size() > 4 && list.get(4).toInt() == 1;
-        boolean header = list.size() > 3 && list.get(3) != null;
-        return new Object[]{list.get(0).toInt(), list.get(1).toString(), getStream(list.get(2), base64), header ? getHeader(list.get(3)) : null};
+        List<PyObject> list = app.callAttr("proxy", obj, GSON.toJson(params)).asList();
+        if (list.size() < 3) throw new IllegalArgumentException("Proxy response requires status, MIME and body");
+        InputStream stream = proxyBody(list.get(2));
+        try {
+            boolean header = list.size() > 3 && list.get(3) != null;
+            return new Object[]{proxyCode(list.get(0)), proxyMime(list.get(1)), stream, header ? getHeader(list.get(3)) : null};
+        } catch (RuntimeException | Error error) {
+            closeProxyStream(stream, error);
+            throw error;
+        }
     }
 
     @Override
@@ -164,55 +181,94 @@ public class Spider extends com.github.catvod.crawler.Spider {
     }
 
     @Override
-    public void destroy() {
-        js.close();
-        Throwable failure = null;
+    public synchronized void close() {
+        throwFailure(closeSpider(null));
+    }
+
+    private synchronized Throwable closeSpider(Throwable failure) {
+        if (closed) return failure;
+        closed = true;
+        closeDialog();
+        failure = closeResources(failure);
         try {
-            streams.close();
-        } catch (RuntimeException | Error error) {
-            failure = error;
-        }
-        try {
-            if (net != null) net.close();
+            app.callAttr("close_dialog", obj);
         } catch (RuntimeException | Error error) {
             if (failure == null) failure = error;
             else if (failure != error) failure.addSuppressed(error);
         }
-        destroyPython(failure);
+        return failure;
+    }
+
+    @Override
+    public synchronized void destroy() {
+        if (destroyed) return;
+        destroyed = true;
+        throwFailure(destroyPython(closeSpider(null)));
+    }
+
+    private void throwFailure(Throwable failure) {
         if (failure instanceof RuntimeException error) throw error;
         if (failure instanceof Error error) throw error;
     }
 
-    private void destroyPython(Throwable failure) {
+    private Throwable destroyPython(Throwable failure) {
         try {
             app.callAttr("destroy", obj);
-        } catch (Exception error) {
-            if (failure != null && failure != error) failure.addSuppressed(error);
-        } catch (Error error) {
-            if (failure == null) throw error;
-            if (failure != error) failure.addSuppressed(error);
+        } catch (RuntimeException | Error error) {
+            if (failure == null) failure = error;
+            else if (failure != error) failure.addSuppressed(error);
         }
+        return failure;
     }
 
     private Map<String, String> getHeader(PyObject obj) {
+        Map<String, String> header = new HashMap<>();
+        for (Map.Entry<PyObject, PyObject> entry : obj.asMap().entrySet()) header.put(headerString(entry.getKey()), headerValue(entry.getValue()));
+        return header;
+    }
+
+    private String headerString(PyObject value) {
+        if (value == null) throw new IllegalArgumentException("Invalid proxy response header");
+        return value.toJava(String.class);
+    }
+
+    private String headerValue(PyObject value) {
         try {
-            Map<String, String> header = new HashMap<>();
-            for (Map.Entry<PyObject, PyObject> entry : obj.asMap().entrySet()) header.put(entry.getKey().toString(), entry.getValue().toString());
-            return header;
-        } catch (Exception e) {
-            return null;
+            return headerString(value);
+        } catch (ClassCastException error) {
+            String[] values = value.toJava(String[].class);
+            for (String part : values) if (part == null) throw new IllegalArgumentException("Invalid proxy response header");
+            return String.join(", ", values);
         }
     }
 
-    private InputStream getStream(PyObject o, boolean base64) {
-        if (o == null) return null;
-        Object value = o.toJava(Object.class);
+    private void closeProxyStream(InputStream stream, Throwable error) {
+        try {
+            stream.close();
+        } catch (IOException | RuntimeException | Error failure) {
+            if (failure != error) error.addSuppressed(failure);
+        }
+    }
+
+    private int proxyCode(PyObject value) {
+        if (value == null) throw new IllegalArgumentException("Proxy response status requires an integer from 100 to 599");
+        int code = value.toInt();
+        if (code < 100 || code > 599) throw new IllegalArgumentException("Proxy response status requires an integer from 100 to 599");
+        return code;
+    }
+
+    private String proxyMime(PyObject value) {
+        if (value == null) throw new IllegalArgumentException("Proxy response MIME requires a string");
+        return value.toJava(String.class);
+    }
+
+    private InputStream proxyBody(PyObject body) {
+        if (body == null) throw new IllegalArgumentException("Proxy body requires text, bytes or InputStream");
+        Object value = body.toJava(Object.class);
         if (value instanceof InputStream stream) return stream;
         if (value instanceof byte[] bytes) return new ByteArrayInputStream(bytes);
-        if (o.type().toString().contains("bytes")) return new ByteArrayInputStream(o.toJava(byte[].class));
-        String content = o.toString();
-        if (base64 && content.contains("base64,")) content = content.split("base64,")[1];
-        return new ByteArrayInputStream(base64 ? Util.decode(content) : content.getBytes());
+        if (value instanceof String text) return new ByteArrayInputStream(text.getBytes(StandardCharsets.UTF_8));
+        throw new IllegalArgumentException("Proxy body requires text, bytes or InputStream");
     }
 
     @Keep

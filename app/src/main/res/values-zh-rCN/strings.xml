@@ -164,6 +164,7 @@
     <string name="subtitle_style">样式</string>
     <string name="playback_font">字体</string>
     <string name="playback_font_default">系统默认</string>
+    <string name="playback_font_choose">选择字体文件</string>
     <string name="playback_font_import">导入字体</string>
     <string name="playback_font_imported">已导入字体：%1$s</string>
     <string name="playback_font_import_failed">无法导入字体</string>
@@ -333,7 +334,6 @@
     <string name="player_engine">播放引擎</string>
     <string name="player_debug">调试</string>
     <string name="player_render">视频输出</string>
-    <string name="player_libass">字幕特效</string>
     <string name="player_background">后台播放</string>
     <string name="player_audio_pass_through">音频直通</string>
     <string name="player_audio_decode">音频软解</string>
@@ -343,10 +343,11 @@
     <string name="player_adblock">智能去广</string>
     <string name="player_tunnel">隧道模式</string>
     <string name="player_buffer">缓冲时间</string>
-    <string name="player_decode_setting">解码设置</string>
+    <string name="player_output_setting">输出设置</string>
     <string name="player_preload_setting">预载设置</string>
     <string name="player_preload">预载</string>
     <string name="player_preload_next">预载下集</string>
+    <string name="player_preload_decoder">解码预热</string>
     <string name="player_preload_threads">预载线程</string>
     <string name="player_preload_threads_value">%1$d 条</string>
     <string name="player_preload_size">预载容量</string>
@@ -354,8 +355,14 @@
     <string name="player_preload_time_value">%1$d 秒</string>
     <string name="player_mpv_conf">mpv.conf</string>
     <string name="player_mpv_gpu_next">gpu-next</string>
-    <string name="player_mpv_vulkan">vulkan</string>
-    <string name="player_mpv_conf_priority_hint">重进播放页加载 mpv.conf；片源参数、脚本与界面之后仍可改写，最后写入者生效。volume 作为界面音量基准。</string>
+    <string name="player_mpv_vulkan">Vulkan</string>
+    <string name="player_motion_restart">下次打开视频时应用</string>
+    <string name="player_motion">画面补帧</string>
+    <string name="player_motion_unavailable">不支持</string>
+    <string name="player_motion_fps">%1$d fps</string>
+    <string name="player_motion_capped">目标：%1$.2f fps（屏幕上限）</string>
+    <string name="player_motion_failed">无法切换画面补帧</string>
+    <string name="player_mpv_conf_priority_hint">重进播放页加载 mpv.conf。字幕排版使用 App 设置。片源参数、脚本与界面仍可在加载后改写选项。volume 作为界面音量基准。</string>
     <string name="player_mpv_conf_conflict_hint">界面会管理：%1$s。片源参数、脚本与界面以最后写入者为准；volume 作为界面音量基准。</string>
     <string name="player_mpv_conf_import_success">已载入 mpv.conf，按确定后保存</string>
     <string name="player_mpv_conf_import_failed">无法导入 mpv.conf</string>
@@ -388,6 +395,7 @@
     <!-- Error -->
     <string name="file_export_success">文件已导出</string>
     <string name="error_config_get">配置取得失败</string>
+    <string name="error_spider_load">爬虫加载失败</string>
     <string name="error_file_open">无法打开文件</string>
     <string name="error_file_save">无法保存文件</string>
     <string name="error_play_next">已经是最后一集了！</string>
@@ -395,6 +403,8 @@
     <string name="error_play_parse">播放地址解析失败</string>
     <string name="error_play_drm">此设备不支持所需的 DRM scheme</string>
     <string name="error_play_url">播放地址加载失败</string>
+    <string name="error_episode_missing">无法恢复上次的播放项目，请重新选集</string>
+    <string name="error_episode_not_found">找不到指定的播放项目，请重新选集</string>
     <string name="error_play_flag">暂无线路数据</string>
     <string name="error_play_timeout">连接超时</string>
     <string name="bdj_preparing">正在准备 BD-J 菜单</string>
@@ -404,7 +414,6 @@
     <string name="error_audio_effect_passthrough">音频直通音轨不支持音质设置</string>
     <string name="error_audio_effect_apply">音质设置应用失败</string>
     <string name="error_video_effect_unsupported">当前播放方式不支持画质设置</string>
-    <string name="error_video_effect_decode">画质设置需要视频硬解</string>
     <string name="error_video_effect_drm">DRM 视频不支持画质设置</string>
     <string name="error_video_effect_tunnel">隧道模式下不支持画质设置</string>
     <string name="error_video_effect_dolby_vision_passthrough">杜比视界直通不支持画质设置</string>
@@ -591,5 +600,13 @@
     <string name="auto_current_episode">当前播放集</string>
     <string name="auto_add_favorite">加入收藏</string>
     <string name="auto_remove_favorite">取消收藏</string>
+
+    <string name="dialog_processing">处理中…</string>
+    <string name="dialog_image">图片</string>
+    <string name="dialog_required">此字段必填</string>
+    <string name="dialog_min_length">请输入至少 %1$d 个字符</string>
+    <string name="dialog_max_length">请输入最多 %1$d 个字符</string>
+    <string name="dialog_min_choices">请选择至少 %1$d 个选项</string>
+    <string name="dialog_max_choices">请选择最多 %1$d 个选项</string>
 
 </resources>

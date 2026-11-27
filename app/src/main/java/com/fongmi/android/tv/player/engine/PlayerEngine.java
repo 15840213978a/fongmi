@@ -34,6 +34,10 @@ public interface PlayerEngine {
         return false;
     }
 
+    default boolean canReuseForPreload() {
+        return false;
+    }
+
     Player getPlayer();
 
     @Nullable
@@ -42,6 +46,9 @@ public interface PlayerEngine {
     }
 
     int getAudioChannelCount();
+
+    default void setAudioOutputListener(@Nullable Runnable listener) {
+    }
 
     void release();
 
@@ -57,14 +64,7 @@ public interface PlayerEngine {
     default void setDecoderMode(@C.TrackType int trackType, DecoderMode mode) {
     }
 
-    default void resetDecoderFallback(@C.TrackType int trackType) {
-    }
-
     default void prepareForNewMedia() {
-    }
-
-    default boolean switchDecoderForRetry(PlaybackException exception) {
-        return false;
     }
 
     default PlayerEffect getEffect() {
@@ -108,6 +108,9 @@ public interface PlayerEngine {
     }
 
     default void clearPreload() {
+    }
+
+    default void onTrackRestoreRequested() {
     }
 
     default void bindPlayerView(PlayerView playerView) {
@@ -166,7 +169,6 @@ public interface PlayerEngine {
 
     enum ErrorAction {
         RECOVERED,
-        DECODE,
         REFRESH,
         FATAL
     }

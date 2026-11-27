@@ -66,6 +66,7 @@ import com.fongmi.android.tv.ui.dialog.SpeedSettingDialog;
 import com.fongmi.android.tv.ui.dialog.TrackDialog;
 import com.fongmi.android.tv.utils.Clock;
 import com.fongmi.android.tv.utils.ImgUtil;
+import com.fongmi.android.tv.utils.KeyUtil;
 import com.fongmi.android.tv.utils.Notify;
 import com.fongmi.android.tv.utils.ResUtil;
 import com.fongmi.android.tv.utils.Traffic;
@@ -182,6 +183,8 @@ public class LiveActivity extends PlaybackActivity implements GroupAdapter.OnCli
         mBinding.control.action.line.setOnClickListener(view -> onLine());
         mBinding.control.action.scale.setOnClickListener(view -> onScale());
         mBinding.control.action.speed.setOnClickListener(view -> onSpeed());
+        mBinding.control.action.speed.setUpListener(() -> PlaybackAction.adjustSpeed(player(), mBinding.widget.message, true));
+        mBinding.control.action.speed.setDownListener(() -> PlaybackAction.adjustSpeed(player(), mBinding.widget.message, false));
         mBinding.control.action.config.setOnClickListener(view -> onConfig());
         mBinding.control.action.playPause.setOnClickListener(view -> onAction());
         mBinding.control.action.invert.setOnClickListener(view -> onInvert());
@@ -433,6 +436,7 @@ public class LiveActivity extends PlaybackActivity implements GroupAdapter.OnCli
 
     private void showUI() {
         if (isVisible(mBinding.recycler) || mGroupAdapter.getItemCount() == 0) return;
+        mInput.cancelSeek();
         mBinding.recycler.setVisibility(View.VISIBLE);
         setPosition();
         setUITimer();
@@ -537,15 +541,25 @@ public class LiveActivity extends PlaybackActivity implements GroupAdapter.OnCli
                 player().reset();
                 break;
             case Player.STATE_ENDED:
-                mLive.playbackEnded();
+                if (isWebPlaybackActive()) onPlaybackEnded();
                 updatePlayControl(false);
                 break;
         }
     }
 
     @Override
+    protected void onPlaybackEnded() {
+        mLive.playbackEnded();
+    }
+
+    @Override
     protected void onPlayingChanged(boolean isPlaying) {
         if (isPlaying || isPaused() || isWebPlaybackActive()) updatePlayControl(isPlaying);
+    }
+
+    @Override
+    public void onPlayWhenReadyChanged(boolean playWhenReady, int reason) {
+        if (!playWhenReady && isOwner()) mInput.cancelSeek();
     }
 
     private void updatePlayControl(boolean isPlaying) {
@@ -572,9 +586,9 @@ public class LiveActivity extends PlaybackActivity implements GroupAdapter.OnCli
 
     @Override
     public void showProgress() {
+        hideCenter();
         mBinding.progress.getRoot().setVisibility(View.VISIBLE);
         App.post(mR2, 0);
-        hideCenter();
         hideError();
     }
 
@@ -597,6 +611,7 @@ public class LiveActivity extends PlaybackActivity implements GroupAdapter.OnCli
     }
 
     private void showControl(View view) {
+        mInput.cancelSeek();
         mBinding.control.getRoot().setVisibility(View.VISIBLE);
         mBinding.widget.top.setVisibility(View.VISIBLE);
         App.post(view::requestFocus, 25);
@@ -798,17 +813,20 @@ public class LiveActivity extends PlaybackActivity implements GroupAdapter.OnCli
 
     @Override
     public void preparePlaybackForRefresh() {
+        mInput.cancelSeek();
         player().prepareForReplacement();
     }
 
     @Override
     public void stopPlaybackForRefresh() {
+        mInput.cancelSeek();
         stopWebPlayback();
         stopPlayer();
     }
 
     @Override
     public void startPlayback(Result result, long position, MediaMetadata metadata) {
+        mInput.cancelSeek();
         mPlaybackKey = result.getRealUrl();
         if (startWebPlayback(result)) return;
         startPlayer(mPlaybackKey, result, false, getHome().getTimeout(), position, metadata);
@@ -994,11 +1012,13 @@ public class LiveActivity extends PlaybackActivity implements GroupAdapter.OnCli
     }
 
     private void onPaused() {
+        mInput.cancelSeek();
         if (pauseWebPlayback()) return;
         controller().pause();
     }
 
     private void onPlay() {
+        mInput.cancelSeek();
         if (resumeWebPlayback()) return;
         controller().play();
     }
@@ -1009,6 +1029,7 @@ public class LiveActivity extends PlaybackActivity implements GroupAdapter.OnCli
 
     @Override
     public boolean dispatchKeyEvent(KeyEvent event) {
+        if (event.getKeyCode() == KeyEvent.KEYCODE_MENU && KeyUtil.isActionDown(event)) mInput.cancelSeek();
         if (isVisible(mBinding.control.getRoot())) setR1Callback();
         if (isVisible(mBinding.control.getRoot())) mFocus2 = getCurrentFocus();
         if (service() != null && mInput.onKeyEvent(event)) return true;
@@ -1026,6 +1047,11 @@ public class LiveActivity extends PlaybackActivity implements GroupAdapter.OnCli
     }
 
     @Override
+    public boolean canSeek() {
+        return player().canSeek();
+    }
+
+    @Override
     public void onShow(String number) {
         mBinding.widget.digital.setText(number);
         mBinding.widget.digital.setVisibility(View.VISIBLE);
@@ -1040,10 +1066,10 @@ public class LiveActivity extends PlaybackActivity implements GroupAdapter.OnCli
     @Override
     public void onSeeking(long time) {
         if (!player().canSeek()) return;
+        hideProgress();
         mBinding.widget.center.setVisibility(View.VISIBLE);
         setSeekPreviewTime(mBinding.widget.duration, mBinding.widget.position, time);
         mBinding.widget.statusIcon.setImageResource(time > 0 ? R.drawable.ic_widget_forward : R.drawable.ic_widget_rewind);
-        hideProgress();
     }
 
     @Override
@@ -1059,15 +1085,24 @@ public class LiveActivity extends PlaybackActivity implements GroupAdapter.OnCli
     }
 
     @Override
-    public void onKeyLeft(long time) {
-        if (!player().canSeek()) prevLine();
-        else App.post(() -> seekTo(time), 250);
+    public void onSeekEnd(long time) {
+        hideCenter();
+        seekTo(time);
     }
 
     @Override
-    public void onKeyRight(long time) {
-        if (!player().canSeek()) nextLine(true);
-        else App.post(() -> seekTo(time), 250);
+    public void onSeekCancel() {
+        hideCenter();
+    }
+
+    @Override
+    public void onKeyLeft() {
+        prevLine();
+    }
+
+    @Override
+    public void onKeyRight() {
+        nextLine(true);
     }
 
     @Override
@@ -1101,6 +1136,7 @@ public class LiveActivity extends PlaybackActivity implements GroupAdapter.OnCli
 
     @Override
     protected void onStop() {
+        mInput.cancelSeek();
         super.onStop();
         if (PlayerSetting.isBackgroundOff()) mClock.stop();
     }
@@ -1123,6 +1159,7 @@ public class LiveActivity extends PlaybackActivity implements GroupAdapter.OnCli
 
     @Override
     protected void onDestroy() {
+        mInput.cancelSeek();
         mClock.release();
         if (isBindingOwner() && isOwner()) Source.get().exit();
         App.removeCallbacks(mR0, mR1, mR2, mR3, mR4);
